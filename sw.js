@@ -26,12 +26,7 @@ self.addEventListener('fetch', event => {
 
   // Utamakan jaringan, cache hanya cadangan saat offline
   event.respondWith(
-    fetch(req)
-      .then(res => {
-        const salinan = res.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(req, salinan));
-        return res;
-      })
+  fetch(req, { cache: 'no-store' })
       .catch(() => caches.match(req, { ignoreSearch: true }))
   );
 });
