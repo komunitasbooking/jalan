@@ -1,6 +1,6 @@
 {
   "name": "jalan",
-  "short_name": "Jalan",
+  "short_name": "jalan",
   "start_url": "index.html",
   "display": "standalone",
   "background_color": "#ffffff",
