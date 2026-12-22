@@ -1,33 +1,96 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <link rel="icon" href="data:,">
-    <title>Jalan Kaki</title>
-
-    <!-- Memanggil File Manifest Resmi -->
-    <link rel="manifest" href="manifest.json">
-    <style>
-        body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background-color: #12121a; }
-        iframe { border: none; width: 100%; height: 100%; }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jalan Kaki</title>
+<link rel="manifest" href="manifest.json">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root { color-scheme: dark; }
+  html { background: #12121a; }
+  body { font-family: system-ui, sans-serif; max-width: 420px; margin: auto; padding: 24px 16px; }
+  h1 { font-size: 1.6rem; }
+  ol { padding-left: 20px; line-height: 1.7; }
+  button { width: 100%; padding: 16px; margin-top: 12px; font-size: 1.05rem; font-weight: 600;
+           border: 0; border-radius: 10px; background: #0b6e4f; color: #fff; }
+  button:disabled { opacity: .5; }
+  #pesan { margin-top: 16px; font-size: 1.1rem; }
+  #kamera { margin-top: 12px; }
+</style>
 </head>
 <body>
-    <!-- URL Aplikasi GAS Jalan kaki -->
-    <iframe id="invFrame" src="https://script.google.com/macros/s/AKfycbxbQ-cDYsHMYXA3EtJKZYnBrwYodqrjY-V8RqGjMSLqkFcd_KrmZsCoVWMXz6ny3-vp/exec"></iframe>
-    <script>
-        // Teruskan query string (contoh: ?tkn=xxxx) dari wrapper ke GAS
-        const baseUrl = "https://script.google.com/macros/s/AKfycbxbQ-cDYsHMYXA3EtJKZYnBrwYodqrjY-V8RqGjMSLqkFcd_KrmZsCoVWMXz6ny3-vp/exec";
-        const params  = window.location.search; // "" atau "?tkn=xxxxx"
-        document.getElementById("invFrame").src = baseUrl + params;
+<h1>Jalan Kaki</h1>
+<ol>
+  <li>Tekan Mulai sebelum berangkat.</li>
+  <li>Sampai di tempat main, tekan Scan QR (maksimal 2 jam).</li>
+</ol>
+<button id="btnMulai">Mulai berangkat</button>
+<button id="btnScan">Scan QR tempat main</button>
+<div id="kamera"></div>
+<p id="pesan" role="status"></p>
 
-        // Mendaftarkan File Service Worker Resmi
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('sw.js')
-            .then(() => console.log("Service Worker Terdaftar!"))
-            .catch(err => console.log("Gagal:", err));
-        }
-    </script>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbxbQ-cDYsHMYXA3EtJKZYnBrwYodqrjY-V8RqGjMSLqkFcd_KrmZsCoVWMXz6ny3-vp/exec';
+const tkn = new URLSearchParams(location.search).get('tkn') || localStorage.getItem('sessionId');
+const $ = id => document.getElementById(id);
+const tampil = t => $('pesan').textContent = t;
+const kunci = v => $('btnMulai').disabled = $('btnScan').disabled = v;
+
+function lokasi() {
+  return new Promise((ok, gagal) => navigator.geolocation.getCurrentPosition(
+    p => ok({ lat: p.coords.latitude, lng: p.coords.longitude, akurasi: p.coords.accuracy }),
+    () => gagal(new Error('Izinkan akses lokasi dan nyalakan GPS.')),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
+  ));
+}
+
+async function kirim(action, extra) {
+  kunci(true);
+  try {
+    tampil('Membaca lokasi...');
+    const pos = await lokasi();
+    tampil('Mengirim...');
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action, tkn, ...pos, ...extra })
+    });
+    tampil((await res.json()).pesan);
+  } catch (e) {
+    tampil(e.message);
+  }
+  kunci(false);
+}
+
+$('btnMulai').onclick = () => kirim('mulai');
+
+$('btnScan').onclick = async () => {
+  kunci(true);
+  const scanner = new Html5Qrcode('kamera');
+  let terbaca = false;
+  try {
+    await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, async qr => {
+      if (terbaca) return;
+      terbaca = true;
+      await scanner.stop();
+      kirim('selesai', { qr });
+    });
+    tampil('Arahkan kamera ke QR.');
+  } catch (e) {
+    tampil('Kamera tidak bisa dibuka. Cek izin kamera.');
+    kunci(false);
+  }
+};
+
+if (!tkn) {
+  kunci(true);
+  tampil('Buka halaman ini dari dasbor booking.');
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(err => console.log('Gagal:', err));
+}
+</script>
 </body>
 </html>
