@@ -4,37 +4,74 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Jalan Kaki</title>
+<link rel="icon" href="data:,">
 <link rel="manifest" href="manifest.json">
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
-  :root { color-scheme: dark; }
-  html { background: #12121a; }
-  body { font-family: system-ui, sans-serif; max-width: 420px; margin: auto; padding: 24px 16px; }
-  h1 { font-size: 1.6rem; }
-  ol { padding-left: 20px; line-height: 1.7; }
-  button { width: 100%; padding: 16px; margin-top: 12px; font-size: 1.05rem; font-weight: 600;
-           border: 0; border-radius: 10px; background: #0b6e4f; color: #fff; }
-  button:disabled { opacity: .5; }
-  #pesan { margin-top: 16px; font-size: 1.1rem; }
-  #kamera { margin-top: 12px; }
+  :root { color-scheme: dark; --bg:#10211c; --kartu:#18302a; --teks:#f3f1e7; --redup:#a9bdb4; --jalur:#f2c14e; --gagal:#ff9b85; --ok:#8fe0a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--teks); font-family: system-ui, sans-serif; }
+  main { max-width: 420px; margin: auto; padding: 32px 20px; }
+  h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -.02em; }
+  header p { margin: 0 0 24px; color: var(--redup); line-height: 1.5; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { position: relative; padding: 0 0 28px 38px; }
+  li::before { content: ""; position: absolute; left: 0; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--jalur); }
+  li:first-child::after { content: ""; position: absolute; left: 9px; top: 26px; bottom: 2px; border-left: 2px dashed var(--jalur); }
+  li.selesai::before { background: var(--jalur); }
+  h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  li p { margin: 0 0 12px; color: var(--redup); font-size: .95rem; }
+  button { width: 100%; padding: 14px; font: 600 1rem system-ui, sans-serif; border-radius: 12px; border: 2px solid var(--jalur); background: var(--jalur); color: #201a05; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 3px solid var(--teks); outline-offset: 2px; }
+  #btnBatal { background: none; color: var(--teks); margin-top: 8px; }
+  #kamera { border-radius: 12px; overflow: hidden; margin-top: 12px; }
+  #pesan { background: var(--kartu); border-radius: 12px; padding: 14px 16px; line-height: 1.5; border-left: 4px solid var(--redup); }
+  #pesan:empty { display: none; }
+  #pesan.ok { border-color: var(--ok); }
+  #pesan.gagal { border-color: var(--gagal); }
 </style>
 </head>
 <body>
-<h1>Jalan Kaki</h1>
+<main>
+<header>
+  <h1>Jalan Kaki</h1>
+  <p>Jalan dari rumah ke tempat main dan kumpulkan poin. Maksimal 20 poin sehari.</p>
+</header>
 <ol>
-  <li>Tekan Mulai sebelum berangkat.</li>
-  <li>Sampai di tempat main, tekan Scan QR (maksimal 2 jam).</li>
+  <li id="tahap1">
+    <h2>Mulai dari rumah</h2>
+    <p>Tekan sebelum berangkat.</p>
+    <button id="btnMulai">Mulai berangkat</button>
+  </li>
+  <li id="tahap2">
+    <h2>Sampai di tempat main</h2>
+    <p id="sisa">Scan QR paling lambat 2 jam setelah mulai.</p>
+    <button id="btnScan">Scan QR tempat main</button>
+    <div id="kamera"></div>
+    <button id="btnBatal" hidden>Tutup kamera</button>
+  </li>
 </ol>
-<button id="btnMulai">Mulai berangkat</button>
-<button id="btnScan">Scan QR tempat main</button>
-<div id="kamera"></div>
 <p id="pesan" role="status"></p>
+</main>
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbxbQ-cDYsHMYXA3EtJKZYnBrwYodqrjY-V8RqGjMSLqkFcd_KrmZsCoVWMXz6ny3-vp/exec';
 const tkn = new URLSearchParams(location.search).get('tkn') || localStorage.getItem('sessionId');
 const $ = id => document.getElementById(id);
-const tampil = t => $('pesan').textContent = t;
+const tampil = (t, jenis = '') => { $('pesan').textContent = t; $('pesan').className = jenis; };
+
+// Penanda tampilan saja; aturan 2 jam tetap dicek server
+function simpanMulai(v) { try { v ? localStorage.setItem('jalanMulai', v) : localStorage.removeItem('jalanMulai'); } catch (e) {} }
+function segarkan() {
+  let mulai = 0;
+  try { mulai = Number(localStorage.getItem('jalanMulai')); } catch (e) {}
+  const menit = Math.ceil((mulai + 7200000 - Date.now()) / 60000);
+  $('tahap1').className = menit > 0 ? 'selesai' : '';
+  $('sisa').textContent = menit > 0 ? 'Sisa waktu scan: ' + menit + ' menit.' : 'Scan QR paling lambat 2 jam setelah mulai.';
+}
+segarkan();
+setInterval(segarkan, 30000);
 const kunci = v => $('btnMulai').disabled = $('btnScan').disabled = v;
 
 function lokasi() {
@@ -56,36 +93,49 @@ async function kirim(action, extra) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({ action, tkn, ...pos, ...extra })
     });
-    tampil((await res.json()).pesan);
+    const data = await res.json();
+    if (data.ok) { simpanMulai(action === 'mulai' ? Date.now() : 0); segarkan(); }
+    tampil(data.pesan, data.ok ? 'ok' : 'gagal');
   } catch (e) {
-    tampil(e.message);
+    tampil(e.message, 'gagal');
   }
   kunci(false);
 }
 
 $('btnMulai').onclick = () => kirim('mulai');
 
+let scanner = null;
+async function tutupKamera() {
+  const s = scanner;
+  scanner = null;
+  $('btnBatal').hidden = true;
+  if (s) { try { await s.stop(); s.clear(); } catch (e) {} }
+}
+$('btnBatal').onclick = async () => { await tutupKamera(); kunci(false); tampil(''); };
+
 $('btnScan').onclick = async () => {
   kunci(true);
-  const scanner = new Html5Qrcode('kamera');
+  scanner = new Html5Qrcode('kamera');
   let terbaca = false;
   try {
     await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 220 }, async qr => {
       if (terbaca) return;
       terbaca = true;
-      await scanner.stop();
+      await tutupKamera();
       kirim('selesai', { qr });
     });
+    $('btnBatal').hidden = false;
     tampil('Arahkan kamera ke QR.');
   } catch (e) {
-    tampil('Kamera tidak bisa dibuka. Cek izin kamera.');
+    scanner = null;
+    tampil('Kamera tidak bisa dibuka. Cek izin kamera.', 'gagal');
     kunci(false);
   }
 };
 
 if (!tkn) {
   kunci(true);
-  tampil('Buka halaman ini dari dasbor booking.');
+  tampil('Buka halaman ini dari dasbor booking.', 'gagal');
 }
 
 if ('serviceWorker' in navigator) {
