@@ -15,12 +15,12 @@
   h1 { font-size: 2rem; margin: 0 0 6px; letter-spacing: -.02em; }
   header p { margin: 0 0 24px; color: var(--redup); line-height: 1.5; }
   ol { list-style: none; margin: 0; padding: 0; }
-  li { position: relative; padding: 0 0 28px 38px; }
-  li::before { content: ""; position: absolute; left: 0; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--jalur); }
-  li:first-child::after { content: ""; position: absolute; left: 9px; top: 26px; bottom: 2px; border-left: 2px dashed var(--jalur); }
-  li.selesai::before { background: var(--jalur); }
+  ol li { position: relative; padding: 0 0 28px 38px; }
+  ol li::before { content: ""; position: absolute; left: 0; top: 2px; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--jalur); }
+  ol li:first-child::after { content: ""; position: absolute; left: 9px; top: 26px; bottom: 2px; border-left: 2px dashed var(--jalur); }
+  ol li.selesai::before { background: var(--jalur); }
   h2 { font-size: 1.05rem; margin: 0 0 4px; }
-  li p { margin: 0 0 12px; color: var(--redup); font-size: .95rem; }
+  ol li p { margin: 0 0 12px; color: var(--redup); font-size: .95rem; }
   button { width: 100%; padding: 14px; font: 600 1rem system-ui, sans-serif; border-radius: 12px; border: 2px solid var(--jalur); background: var(--jalur); color: #201a05; cursor: pointer; }
   button:disabled { opacity: .45; cursor: default; }
   button:focus-visible { outline: 3px solid var(--teks); outline-offset: 2px; }
@@ -30,10 +30,22 @@
   #pesan:empty { display: none; }
   #pesan.ok { border-color: var(--ok); }
   #pesan.gagal { border-color: var(--gagal); }
+  main { padding-bottom: 100px; }
+  nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: var(--kartu); padding-bottom: env(safe-area-inset-bottom); }
+  nav button { background: none; border: 0; border-top: 3px solid transparent; border-radius: 0; color: var(--redup); }
+  nav button[aria-current="true"] { color: var(--jalur); border-top-color: var(--jalur); }
+  .item { background: var(--kartu); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .atas { display: flex; gap: 12px; align-items: center; }
+  .atas div { flex: 1; }
+  .atas small { display: block; color: var(--redup); }
+  .ikon { width: 52px; height: 52px; padding: 0; font-size: 1.6rem; background: none; }
+  .tukar { width: auto; padding: 10px 14px; }
+  .log { margin: 10px 0 0; padding-left: 18px; font-size: .9rem; line-height: 1.7; }
 </style>
 </head>
 <body>
 <main>
+<section id="hal-jalan">
 <header>
   <h1>Jalan Kaki</h1>
   <p>Jalan dari rumah ke tempat main dan kumpulkan poin. Maksimal 20 poin sehari.</p>
@@ -52,8 +64,18 @@
     <button id="btnBatal" hidden>Tutup kamera</button>
   </li>
 </ol>
+</section>
+<section id="hal-hadiah" hidden>
+  <h1>Hadiah</h1>
+  <p>Poin kamu: <strong id="saldo">-</strong>. Ketuk ikon untuk melihat riwayat.</p>
+  <div id="daftar"></div>
+</section>
 <p id="pesan" role="status"></p>
 </main>
+<nav>
+  <button id="tabJalan" aria-current="true">🚶 Jalan</button>
+  <button id="tabHadiah" aria-current="false">🎁 Hadiah</button>
+</nav>
 
 <script>
 const API = 'https://script.google.com/macros/s/AKfycbxbQ-cDYsHMYXA3EtJKZYnBrwYodqrjY-V8RqGjMSLqkFcd_KrmZsCoVWMXz6ny3-vp/exec';
@@ -72,7 +94,7 @@ function segarkan() {
 }
 segarkan();
 setInterval(segarkan, 30000);
-const kunci = v => $('btnMulai').disabled = $('btnScan').disabled = v;
+const kunci = v => document.querySelectorAll('main button, nav button').forEach(b => b.disabled = v && b.id !== 'btnBatal');
 
 function lokasi() {
   return new Promise((ok, gagal) => navigator.geolocation.getCurrentPosition(
@@ -82,19 +104,83 @@ function lokasi() {
   ));
 }
 
+async function server(action, extra) {
+  const res = await fetch(API, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ action, tkn, ...extra })
+  });
+  return res.json();
+}
+
+function buat(tag, teks, kelas) {
+  const el = document.createElement(tag);
+  if (teks) el.textContent = teks;
+  if (kelas) el.className = kelas;
+  return el;
+}
+
+async function muatHadiah() {
+  $('daftar').textContent = 'Memuat...';
+  try {
+    const data = await server('data');
+    if (!data.ok) throw new Error(data.pesan);
+    $('saldo').textContent = data.saldo;
+    $('daftar').textContent = data.hadiah.length ? '' : 'Belum ada hadiah.';
+    data.hadiah.forEach(x => {
+      const item = buat('div', '', 'item'), atas = buat('div', '', 'atas');
+      const ikon = buat('button', x.ikon, 'ikon'), info = buat('div'), tukar = buat('button', 'Tukar', 'tukar');
+      const log = buat('ul', '', 'log');
+      log.hidden = true;
+      ikon.setAttribute('aria-label', 'Riwayat ' + x.hadiah);
+      info.append(buat('strong', x.hadiah), buat('small', x.tempat + ', ' + x.harga + ' poin'));
+      ikon.onclick = async () => {
+        log.hidden = !log.hidden;
+        if (log.hidden) return;
+        log.textContent = 'Memuat...';
+        try {
+          const r = await server('riwayat', { tempat: x.tempat, hadiah: x.hadiah });
+          if (!r.ok) throw new Error(r.pesan);
+          log.textContent = r.list.length ? '' : 'Belum ada yang mengambil.';
+          r.list.forEach(a => log.append(buat('li', a.nama + ' (' + a.waktu + ')')));
+        } catch (e) { log.textContent = 'Riwayat gagal dimuat.'; }
+      };
+      tukar.disabled = data.saldo < x.harga;
+      tukar.onclick = async () => {
+        if (!confirm('Tukar ' + x.harga + ' poin dengan ' + x.hadiah + '?')) return;
+        await kirim('tukar', { tempat: x.tempat, hadiah: x.hadiah });
+        muatHadiah();
+      };
+      atas.append(ikon, info, tukar);
+      item.append(atas, log);
+      $('daftar').append(item);
+    });
+  } catch (e) {
+    $('daftar').textContent = e.message;
+  }
+}
+
+async function pindah(hadiah) {
+  await tutupKamera();
+  kunci(false);
+  tampil('');
+  $('hal-jalan').hidden = hadiah;
+  $('hal-hadiah').hidden = !hadiah;
+  $('tabJalan').setAttribute('aria-current', !hadiah);
+  $('tabHadiah').setAttribute('aria-current', hadiah);
+  if (hadiah) muatHadiah();
+}
+$('tabJalan').onclick = () => pindah(false);
+$('tabHadiah').onclick = () => pindah(true);
+
 async function kirim(action, extra) {
   kunci(true);
   try {
     tampil('Membaca lokasi...');
     const pos = await lokasi();
     tampil('Mengirim...');
-    const res = await fetch(API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, tkn, ...pos, ...extra })
-    });
-    const data = await res.json();
-    if (data.ok) { simpanMulai(action === 'mulai' ? Date.now() : 0); segarkan(); }
+    const data = await server(action, { ...pos, ...extra });
+    if (data.ok && action !== 'tukar') { simpanMulai(action === 'mulai' ? Date.now() : 0); segarkan(); }
     tampil(data.pesan, data.ok ? 'ok' : 'gagal');
   } catch (e) {
     tampil(e.message, 'gagal');
