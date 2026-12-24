@@ -127,13 +127,19 @@ async function muatHadiah() {
     if (!data.ok) throw new Error(data.pesan);
     $('saldo').textContent = data.saldo;
     $('daftar').textContent = data.hadiah.length ? '' : 'Belum ada hadiah.';
+    data.hadiah.sort((a, b) => a.tempat.localeCompare(b.tempat));
+    let grup = '';
     data.hadiah.forEach(x => {
+      if (x.tempat !== grup) {
+        grup = x.tempat;
+        $('daftar').append(buat('h2', grup));
+      }
       const item = buat('div', '', 'item'), atas = buat('div', '', 'atas');
       const ikon = buat('button', x.ikon, 'ikon'), info = buat('div'), tukar = buat('button', 'Tukar', 'tukar');
       const log = buat('ul', '', 'log');
       log.hidden = true;
       ikon.setAttribute('aria-label', 'Riwayat ' + x.hadiah);
-      info.append(buat('strong', x.hadiah), buat('small', x.tempat + ', ' + x.harga + ' poin'));
+      info.append(buat('strong', x.hadiah), buat('small', x.harga + ' poin'));
       ikon.onclick = async () => {
         log.hidden = !log.hidden;
         if (log.hidden) return;
